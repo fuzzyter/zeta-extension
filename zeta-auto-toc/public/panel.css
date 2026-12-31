@@ -20,4 +20,4 @@ button:hover{background:color-mix(in srgb,var(--main) 18%,transparent)}
 form{display:flex;gap:6px}
 form button{background:var(--main);color:var(--bg);font-weight:700;padding:6px 12px;white-space:nowrap}
 input[maxlength],#apiKey{flex:1;min-width:0;font:inherit;color:inherit;padding:6px 9px;border:1px solid var(--sub);border-radius:8px;background:var(--bg)}
-#settings{margin-top:16px}summary{cursor:pointer;font-weight:700}#none,#empty{color:var(--sub)}
+#settings{margin-top:16px}.warn{padding:8px 10px;border-radius:8px;background:color-mix(in srgb,var(--big) 16%,transparent)}a{color:var(--main)}summary{cursor:pointer;font-weight:700}#none,#empty{color:var(--sub)}

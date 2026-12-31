@@ -4,14 +4,17 @@ import type { Row } from "./layout";
 import type { Line } from "./types";
 
 const LOG = '[role="log"][aria-label="Chat messages"]';
-const ROW = "[data-index][data-key]";
+const ROW = "[data-index]";
+const MESSAGE = /^(message-|pending-user|local-reply)/;
 const STREAMING = '[data-streaming-reply="true"]';
 export const GUIDE = "first-guide";
 
-export interface ZetaRow extends Row { el: HTMLElement; pending: boolean }
+/** message: 대화인지, 아니면 안내나 구분선처럼 목록에 섞인 다른 줄인지 */
+export interface ZetaRow extends Row { el: HTMLElement; raw: string; pending: boolean; message: boolean }
 
 export const findLog = () => document.querySelector<HTMLElement>(LOG);
-export const isGenerating = () => document.querySelector(STREAMING) !== null;
+/** 지금 쓰이고 있는 답변의 글. 생성 중이 아니면 null */
+export const streamingText = () => document.querySelector<HTMLElement>(STREAMING)?.textContent ?? null;
 
 /** 대화 위를 덮는 제목줄의 아래쪽 끝(화면 기준 px). 없으면 0 */
 export function headerBottom(): number {
@@ -30,6 +33,7 @@ export function scroller(log: HTMLElement) {
   };
 }
 
+export const OTHER = "other:";
 // 이번 접속에서만 쓰이는 임시 이름(local-reply-3 등) → 새로고침해도 통하는 이름
 const aliases = new Map<string, string>();
 export const forgetAliases = () => aliases.clear();
@@ -38,9 +42,11 @@ export function readRows(log: HTMLElement): ZetaRow[] {
   const box = log.getBoundingClientRect();
   const scrolled = scroller(log).get();
   const rows = [...log.querySelectorAll<HTMLElement>(ROW)]
+    .filter((el) => !el.parentElement?.closest(ROW)) // 메시지 안쪽에 같은 표시가 있어도 바깥 줄만 센다
     .map((el) => {
       const r = el.getBoundingClientRect();
-      return { el, index: Number(el.dataset.index), key: el.dataset.key ?? "", top: r.top - box.top + scrolled, height: r.height, pending: false };
+      const raw = el.dataset.key ?? "";
+      return { el, raw, index: Number(el.dataset.index), key: raw, top: r.top - box.top + scrolled, height: r.height, pending: false, message: true };
     })
     .filter((r) => Number.isInteger(r.index))
     .sort((a, b) => a.index - b.index);
@@ -48,8 +54,13 @@ export function readRows(log: HTMLElement): ZetaRow[] {
   const out: ZetaRow[] = [];
   for (const row of rows) {
     const raw = row.key;
-    if (!raw.startsWith("message-") && raw !== GUIDE) {
-      const before = out[out.length - 1];
+    const before = out[out.length - 1];
+    if (raw !== GUIDE && !MESSAGE.test(raw)) {
+      // 메시지가 아닌 줄. 대화로 세지 않지만 번호를 차지하므로, 앞줄에 붙은 이름을 지어 순서만 기억한다
+      if (!before || before.index !== row.index - 1) continue;
+      row.key = OTHER + before.key;
+      row.message = false;
+    } else if (!raw.startsWith("message-") && raw !== GUIDE) {
       row.pending = raw.startsWith("pending");
       const adjacent = before && before.index === row.index - 1;
       const name = adjacent ? afterKey(before.key) : aliases.get(raw);

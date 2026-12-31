@@ -1,6 +1,6 @@
 // 옆 패널: 목차 모아보기, 고치기, 직접 추가하기, 자동 목차 켜고 끄기.
 import { CHECK_EVERY } from "./turns";
-import { roomOf, tocKey } from "./types";
+import { API_KEY, roomOf, tocKey } from "./types";
 import type { FrameRequest, Heading, Request, Toc, View } from "./types";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -119,6 +119,8 @@ async function connect() {
     if (room !== target) return;
     toc = saved ?? { headings: [] };
     if (answer?.view) view = answer.view;
+    // 확장을 업데이트한 뒤 제타를 새로고침하지 않으면 새 대화를 읽지 못하는데, 겉으로는 턴이 안 줄어드는 것처럼만 보인다
+    if (!answer) setTimeout(() => { if (room === target && !view) notice.textContent = NOT_READY; }, 3000);
   }
   draw();
 }
@@ -160,6 +162,13 @@ $<HTMLFormElement>("key").onsubmit = async (e) => {
   drawKey();
 };
 
+$("debug").onclick = async () => {
+  const info = room ? await ask({ type: "FRAME_DEBUG" }) : undefined;
+  await navigator.clipboard.writeText(JSON.stringify(info ?? { connected: false, room: Boolean(room), auto: toc.auto && { on: toc.auto.on, waiting: toc.auto.waiting } }));
+  $("debug").textContent = "복사했어요";
+  setTimeout(() => { $("debug").textContent = "문제 확인용 정보 복사"; }, 2000);
+};
+
 chrome.storage.onChanged.addListener((changes, area) => {
   const change = room && area === "local" ? changes[tocKey(room)] : undefined;
   if (!change) return;
@@ -169,10 +178,11 @@ chrome.storage.onChanged.addListener((changes, area) => {
 chrome.runtime.onMessage.addListener((m: Request) => {
   if (m.type !== "VIEW" || m.view.room !== room) return;
   view = m.view;
+  if (notice.textContent === NOT_READY) notice.textContent = "";
   if (!editing) draw();
 });
 chrome.tabs.onActivated.addListener(() => void connect());
 chrome.tabs.onUpdated.addListener((id, change) => { if (id === tabId && (change.url || change.status === "complete")) void connect(); });
 
-void chrome.storage.local.get("apiKey").then((v) => { hasKey = Boolean(v.apiKey); drawKey(); });
+void chrome.storage.local.get(API_KEY).then((v) => { hasKey = Boolean(v[API_KEY]); drawKey(); });
 void connect();

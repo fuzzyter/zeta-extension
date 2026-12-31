@@ -1,11 +1,10 @@
 // 저장과 AI 호출을 맡는다. 목차는 여기서만 고쳐서, 자동 생성과 직접 편집이 서로 덮어쓰지 않게 한다.
-import { Declined, explain, findChange, makeClient, MODEL } from "./ai";
+import { checkKey, Declined, explain, findChange } from "./ai";
 import { addLines, emptyBuffer, farEnough, finished, isDue, markChecked, waiting, windowOf } from "./turns";
 import type { Buffer } from "./turns";
-import { bufKey, roomOf, tocKey } from "./types";
+import { API_KEY as KEY, bufKey, roomOf, tocKey } from "./types";
 import type { Request, Toc } from "./types";
 
-const KEY = "apiKey";
 const store = chrome.storage.local;
 const getToc = async (room: string): Promise<Toc> => ((await store.get(tocKey(room)))[tocKey(room)] as Toc) ?? { headings: [] };
 const getBuf = async (room: string) => (await store.get(bufKey(room)))[bufKey(room)] as Buffer | undefined;
@@ -141,7 +140,7 @@ async function handle(m: Request, sender: chrome.runtime.MessageSender): Promise
     case "SAVE_KEY":
       if (!m.apiKey) { await store.remove(KEY); return { ok: true }; }
       try {
-        await makeClient(m.apiKey).models.retrieve(MODEL); // 대화를 보내지 않고 키만 확인한다
+        await checkKey(m.apiKey);
       } catch (e) {
         return { ok: false, error: explain(e) };
       }
@@ -162,6 +161,7 @@ chrome.runtime.onMessage.addListener((m: Request, sender, reply) => {
 
 // 크롬의 우클릭 메뉴. 대화창 안에서만 보인다.
 chrome.runtime.onInstalled.addListener(() => {
+  void store.remove("apiKey"); // 0.2 버전까지 쓰던 다른 회사의 키는 더 쓰지 않으므로 남겨 두지 않는다
   chrome.contextMenus.removeAll(() => chrome.contextMenus.create({
     id: "add-heading", title: "이 대화에 목차 추가", contexts: ["page", "selection", "image", "link"],
     documentUrlPatterns: ["https://frame.pingpong.ai/*"],

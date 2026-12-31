@@ -1,4 +1,4 @@
-// "약 10턴마다 확인"을 정하는 규칙. 1턴 = 내 메시지 하나와 그에 대한 답.
+// "약 10턴마다 확인"을 정하는 규칙. 1턴 = 답 하나와 그 앞의 내 메시지.
 import type { Line } from "./types";
 
 export const CHECK_EVERY = 10; // 몇 턴마다 확인할지
@@ -19,7 +19,8 @@ export const emptyBuffer = (period: number): Buffer => ({ period, items: [], tur
 export function addLines(buf: Buffer, lines: Line[]) {
   for (const line of lines) {
     if (buf.items.some((i) => i.key === line.key)) continue;
-    if (line.role === "me" && buf.items[buf.items.length - 1]?.role !== "me") buf.turn++;
+    // 답이 끝난 다음 줄부터 새 턴이다. 내 메시지를 못 읽었거나 답이 연달아 와도 답 하나를 한 턴으로 센다
+    if (buf.items[buf.items.length - 1]?.role !== "me") buf.turn++;
     buf.items.push({ ...line, turn: buf.turn });
   }
   buf.items = buf.items.filter((i) => i.turn > Math.max(buf.checked - OVERLAP, buf.turn - MAX_WINDOW));

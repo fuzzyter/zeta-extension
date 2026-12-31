@@ -11,7 +11,7 @@ const AFTER = "after:";
 /** 저장 전이라 임시 이름만 있는 메시지는 "앞 메시지의 다음"으로 부른다. 새로고침해도 같은 자리를 가리킨다. */
 export const afterKey = (previous: string) => AFTER + previous;
 
-const previousOf = (key: string, chain: Chain) => chain[key] ?? (key.startsWith(AFTER) ? key.slice(AFTER.length) : undefined);
+export const previousOf = (key: string, chain: Chain) => chain[key] ?? (key.startsWith(AFTER) ? key.slice(AFTER.length) : undefined);
 
 /** 나란히 그려진 메시지의 순서를 기억한다. 바뀐 것이 있으면 true. */
 export function learnChain(rows: Pick<Row, "index" | "key">[], chain: Chain): boolean {
@@ -30,6 +30,20 @@ export function learnChain(rows: Pick<Row, "index" | "key">[], chain: Chain): bo
     changed = true;
   });
   return changed;
+}
+
+/**
+ * 맨 앞에 그려진 메시지의 이름이 바뀌어 앞 대화와 끊겼을 때, 직전에 알던 순서로 다시 잇는다.
+ * 답이 길면 앞 메시지가 화면 밖으로 밀려난 뒤에 내 메시지의 임시 이름이 진짜 이름으로 바뀌어 이런 일이 생긴다.
+ * shift: 그사이 옛 대화를 더 불러와 번호가 밀린 만큼.
+ */
+export function reconnect(first: Pick<Row, "index" | "key">, shift: number, known: Map<string, number>, chain: Chain): boolean {
+  if (previousOf(first.key, chain) || known.has(first.key)) return false;
+  const before = [...known].filter(([, index]) => index === first.index - shift - 1).map(([key]) => key);
+  const key = before.find((k) => !k.startsWith("other:")) ?? before[0]; // 메시지를 먼저, 없으면 구분선 같은 다른 줄
+  if (!key) return false;
+  chain[first.key] = key;
+  return true;
 }
 
 /** 새로고침 뒤 마지막 답만 보일 때, 저장해 둔 마지막 답과 같은 글이면 앞 대화에 이어 붙인다. */
@@ -94,6 +108,17 @@ export function indexOf(key: string, map: Map<string, number>): number | null {
   if (!key.startsWith(AFTER)) return null;
   const before = indexOf(key.slice(AFTER.length), map);
   return before === null ? null : before + 1;
+}
+
+/** 이름이 바뀌어 직접 찾을 수 없으면, 기억해 둔 앞 메시지를 따라가 자리를 알아낸다. */
+export function placeOf(key: string, map: Map<string, number>, chain: Chain): number | null {
+  let at: string | undefined = key;
+  for (let hops = 0; at && hops <= 5; hops++) {
+    const index = indexOf(at, map);
+    if (index !== null) return index + hops;
+    at = previousOf(at, chain);
+  }
+  return null;
 }
 
 /** 그려진 메시지들의 간격(다음 메시지까지의 거리)을 기억한다. */

@@ -65,9 +65,13 @@ export type FrameRequest =
   | { type: "FRAME_START_AUTO" }
   | { type: "FRAME_JUMP"; id: string }
   | { type: "FRAME_ANCHOR" }
+  /** 문제를 찾기 위한 상태. 대화 내용은 담지 않는다 */
+  | { type: "FRAME_DEBUG" }
   /** 크롬 우클릭 메뉴에서 "목차 추가"를 골랐다 */
   | { type: "FRAME_ADD_HERE" };
 
+/** 제미나이 API 키를 저장하는 이름 */
+export const API_KEY = "geminiKey";
 export const tocKey = (room: string) => `toc:${room}`;
 export const chainKey = (room: string) => `chain:${room}`;
 export const bufKey = (room: string) => `buf:${room}`;

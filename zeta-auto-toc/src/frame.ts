@@ -1,7 +1,7 @@
 // 제타 대화창 안에서 실행된다. 메시지 순서를 기억하고, 스크롤바 목차를 그리고, 새 대화를 백그라운드에 넘긴다.
-import { adoptLast, anchorOf, centered, indexMap, indexOf, learnChain, learnPitch, readingPoint, signOf, topFinder } from "./layout";
+import { adoptLast, anchorOf, centered, indexMap, indexOf, learnChain, learnPitch, placeOf, readingPoint, reconnect, signOf, topFinder } from "./layout";
 import type { Chain, LastSeen } from "./layout";
-import { findLog, forgetAliases, GUIDE, headerBottom, isGenerating, readLine, readRows, scroller } from "./zeta";
+import { findLog, forgetAliases, GUIDE, headerBottom, OTHER, readLine, readRows, scroller, streamingText } from "./zeta";
 import type { ZetaRow } from "./zeta";
 import { createRail } from "./rail";
 import { createAdder } from "./add";
@@ -9,6 +9,8 @@ import { chainKey, tocKey } from "./types";
 import type { FrameRequest, Heading, HeadingView, Line, Request, Toc, View } from "./types";
 
 const STABLE_MS = 1200; // 글이 이만큼 그대로여야 답변이 끝난 것으로 본다
+const STUCK_MS = 6000; // 생성 중 표시가 있어도 글이 이만큼 그대로면 끝난 것으로 본다
+const HOLE_MS = 4000; // 읽지 못한 줄을 이만큼 기다린 뒤 건너뛴다
 
 let room: string | null = null;
 let toc: Toc = { headings: [] };
@@ -18,10 +20,13 @@ let pitch = new Map<string, number>();
 let log: HTMLElement | null = null;
 let rows: ZetaRow[] = [];
 let map = new Map<string, number>();
+let rawAt = new Map<string, number>(); // 직전에 그려져 있던 줄의 원래 이름 → 번호
 let lastKey: string | null = null; // 가장 최신 메시지
 let view: View | null = null;
 let seenText = new Map<string, { line: Line; since: number; last: number }>();
 let lostSince = 0;
+let hole = { index: -1, since: 0 }; // 읽지 못해 기다리는 줄
+let writing = { text: "", since: 0 }; // 생성 중인 글과 마지막으로 바뀐 때
 let sending = false;
 let lastSent: { key: string; text: string } | null = null;
 let jumpToken = 0;
@@ -59,10 +64,12 @@ async function enterRoom(next: string | null) {
   pitch = new Map();
   rows = [];
   map = new Map();
+  rawAt = new Map();
   lastKey = null;
   view = null;
   seenText = new Map();
   lostSince = 0;
+  hole = { index: -1, since: 0 };
   lastSent = null;
   jumpToken++;
   arrived = null;
@@ -92,15 +99,29 @@ function saveChain() {
   }, 400);
 }
 
-/** 그려진 메시지를 읽어 순서와 높이를 갱신한다. */
-function refresh(): boolean {
+const lastMessage = () => rows.filter((r) => r.message).pop();
+
+function isGenerating() {
+  const text = streamingText();
+  if (text === null) { writing = { text: "", since: 0 }; return false; }
+  if (text !== writing.text) writing = { text, since: Date.now() };
+  return !text || Date.now() - writing.since < STUCK_MS;
+}
+
+/** 그려진 메시지를 읽어 순서와 높이를 갱신한다. sameRoom: 방이 바뀌지 않은 것을 확인하고 부를 때 */
+function refresh(sameRoom = false): boolean {
   log = findLog();
   if (!log || !room) return false;
   rows = readRows(log);
   if (!rows.length) return false;
-  const newest = rows[rows.length - 1]!;
-  let changed = learnChain(rows, chain);
-  if (lastSeen && !chain[newest.key]) changed = adoptLast(newest.key, signOf(readLine(newest).text), lastSeen, chain) || changed;
+  const same = rows.find((r) => r.message && r.raw !== "pending-user-message" && rawAt.has(r.raw));
+  // 이름이 그대로인 줄이 하나도 없어도, 같은 방의 맨 아래에 있으면 번호는 밀리지 않는다
+  const shift = same ? same.index - rawAt.get(same.raw)! : sameRoom && atBottom() && rawAt.size ? 0 : null;
+  const joined = shift !== null && reconnect(rows[0]!, shift, map, chain);
+  rawAt = new Map(rows.map((r) => [r.raw, r.index]));
+  const newest = lastMessage();
+  let changed = learnChain(rows, chain) || joined;
+  if (newest && lastSeen && !chain[newest.key]) changed = adoptLast(newest.key, signOf(readLine(newest).text), lastSeen, chain) || changed;
   if (changed) saveChain();
   learnPitch(rows, pitch);
   map = indexMap(rows, chain);
@@ -190,6 +211,7 @@ function passBy(marks: { id: string; level: 1 | 2; index: number; at: number }[]
 function observe() {
   const now = Date.now();
   for (const row of rows) {
+    if (!row.message) continue;
     const line = readLine(row);
     const seen = seenText.get(row.key);
     if (seen && seen.line.text === line.text) seen.last = now;
@@ -209,8 +231,9 @@ async function collect() {
   if (!room || !auto?.on) return;
   observe();
   if (sending || isGenerating()) return;
-  const tailIndex = indexOf(auto.tail, map);
-  const last = rows[rows.length - 1]!;
+  const tailIndex = placeOf(auto.tail, map, chain);
+  const last = lastMessage();
+  if (!last) return;
 
   // 다른 기기에서 대화했거나 메시지가 지워져 이어지지 않으면, 읽지 않고 지금부터 다시 센다.
   if (tailIndex === null || (atBottom() && tailIndex > last.index)) {
@@ -236,6 +259,13 @@ async function collect() {
   let tail = "";
   for (let i = tailIndex + 1; i <= last.index; i++) {
     const key = names.get(i);
+    if (key?.startsWith(OTHER)) continue;
+    if (!key) {
+      // 끝내 읽지 못한 줄 하나 때문에 턴 세기가 멈추지 않게 한다
+      if (hole.index !== i) hole = { index: i, since: Date.now() };
+      if (Date.now() - hole.since > HOLE_MS) continue;
+      break;
+    }
     const line = key && !(i === last.index && last.pending) ? settled(key) : null;
     if (!line) break;
     if (line.text) lines.push(line);
@@ -260,8 +290,8 @@ async function collect() {
 
 /** 마지막 답의 지문을 남긴다. */
 function rememberLast() {
-  const last = rows[rows.length - 1];
-  if (!last || last.pending || last.key !== lastKey || !atBottom() || isGenerating() || !indexOf(last.key, map)) return;
+  const last = lastMessage();
+  if (!last || last.pending || !atBottom() || isGenerating() || !indexOf(last.key, map)) return;
   const sign = signOf(readLine(last).text);
   if (!sign || (lastSeen?.key === last.key && lastSeen.sign === sign)) return;
   lastSeen = { key: last.key, sign };
@@ -347,7 +377,7 @@ function onContextMenu(e: MouseEvent) {
   if (!room || !log || !(e.target instanceof Element) || !log.contains(e.target) || !refresh()) return;
   const el = e.target.closest("[data-index][data-key]");
   const row = rows.find((r) => r.el === el);
-  if (!row || row.key === GUIDE) return;
+  if (!row || !row.message || row.key === GUIDE) return;
   const here = picked = { key: row.key, x: e.clientX, y: e.clientY };
   // 제타가 자체 메뉴를 띄우면 크롬 메뉴가 나오지 않는다. 그때는 직접 만든 버튼을 보여 준다.
   setTimeout(() => {
@@ -386,20 +416,37 @@ async function startAuto(): Promise<{ ok: boolean; error?: string }> {
     await wait(300);
   }
   if (room !== target || !refresh() || !log) return { ok: false, error: "대화방이 바뀌었어요. 다시 켜 주세요." };
-  const last = rows[rows.length - 1]!;
-  const ready = atBottom() && !last.pending && !isGenerating();
+  const last = lastMessage();
+  const ready = last && atBottom() && !last.pending && !isGenerating();
   if (ready) await deliver({ type: "START_AUTO", room, tail: last.key });
   if (back >= 4) scroller(log).set(scroller(log).max() - back);
   saveChain();
   return ready ? { ok: true } : { ok: false, error: "답변이 끝난 뒤에 켜 주세요." };
 }
 
+/** 대화 내용 없이 화면 구조와 턴 세기 상태만 모은다. */
+function debugInfo() {
+  refresh();
+  const auto = toc.auto;
+  return {
+    version: chrome.runtime.getManifest().version, connected: Boolean(room && log),
+    auto: auto && { on: auto.on, waiting: auto.waiting, tail: auto.tail.replace(/[\w]{6,}/g, "…"), tailIndex: placeOf(auto.tail, map, chain) },
+    atBottom: atBottom(), generating: isGenerating(), streamingMark: streamingText() !== null, sending, hole: hole.index, lostFor: lostSince && Date.now() - lostSince,
+    rows: rows.slice(-8).map((r) => {
+      const line = readLine(r);
+      return { index: r.index, kind: (r.el.dataset.key ?? "(없음)").replace(/[-\d].*/, ""), message: r.message, pending: r.pending, role: line.role, length: line.text.length, done: Boolean(settled(r.key)) };
+    }),
+  };
+}
+
 // ---------- 연결 ----------
 
 let scanning = false;
+let lastScan = 0;
 async function scan() {
   if (scanning || !alive()) return;
   scanning = true;
+  lastScan = Date.now();
   try {
     log = findLog();
     if (!log) { rail.hide(); return; }
@@ -410,8 +457,9 @@ async function scan() {
       const now = (await send({ type: "GET_ROOM" }))?.room ?? null;
       if (now !== room) await enterRoom(now);
     }
-    if (refresh()) {
+    if (refresh(true)) {
       draw();
+      isGenerating(); // 글이 마지막으로 바뀐 때를 계속 기록한다
       rememberLast();
       await collect();
     } else rail.hide();
@@ -422,7 +470,10 @@ async function scan() {
 
 function start() {
   let timer = 0;
-  const soon = () => { if (!timer) timer = window.setTimeout(() => { timer = 0; void scan(); }, 80); };
+  const soon = () => {
+    if (Date.now() - lastScan > 300) return void scan(); // 긴 답에 밀려 사라지기 전에 내 메시지를 바로 읽는다
+    if (!timer) timer = window.setTimeout(() => { timer = 0; void scan(); }, 80);
+  };
   new MutationObserver(soon).observe(document.body, { childList: true, subtree: true, characterData: true });
   let frame = 0;
   document.addEventListener("scroll", (e) => {
@@ -457,6 +508,7 @@ function start() {
         if (message.room !== room) void enterRoom(message.room).then(soon);
         return false;
       case "FRAME_VIEW": reply({ view }); return false;
+      case "FRAME_DEBUG": reply(debugInfo()); return false;
       case "FRAME_ADD_HERE": addHere(); return false;
       case "FRAME_START_AUTO": void startAuto().then(reply); return true;
       case "FRAME_JUMP": void jump(message.id).then(reply); return true;
@@ -464,7 +516,7 @@ function start() {
         // 지금 화면 가운데에 있는 메시지. 맨 위나 맨 아래까지 갔으면 첫 메시지나 마지막 메시지
         const ok = refresh() && log;
         const point = ok ? readingPoint(scroller(log!).get(), log!.scrollHeight, log!.clientHeight) : 0;
-        const able = ok ? rows.filter((r) => r.key !== GUIDE && !r.pending) : [];
+        const able = ok ? rows.filter((r) => r.message && r.key !== GUIDE && !r.pending) : [];
         const row = able.find((r) => r.top + r.height > point) ?? able[able.length - 1];
         if (row) flash(row.el, 2); // 어느 대화에 붙는지 보여 준다
         reply(row ? { key: row.key, text: readLine(row).text.slice(0, 40) } : {});

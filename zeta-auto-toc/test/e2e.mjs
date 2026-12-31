@@ -12,17 +12,19 @@ for (let i = 1; i <= 160; i++) state.push({ id: `message-MESSAGE-${i}-x`, role: 
 
 const calls = [];
 const api = createServer((req, res) => {
-  const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" };
-  if (req.method === "OPTIONS") return res.writeHead(204, cors).end();
+  // 실제 구글 서버처럼 다른 사이트의 접근을 허용하지 않는다. 확장의 접속 권한만으로 통해야 한다.
+  if (req.method === "OPTIONS") return res.writeHead(403).end();
   let body = "";
   req.on("data", (d) => (body += d)).on("end", () => {
-    res.writeHead(200, { ...cors, "content-type": "application/json" });
-    if (req.method === "GET") return res.end(JSON.stringify({ id: "claude-haiku-5-5", type: "model" }));
+    const valid = req.headers["x-goog-api-key"] === "test-key";
+    res.writeHead(valid ? 200 : 400, { "content-type": "application/json" });
+    if (!valid) return res.end(JSON.stringify({ error: { code: 400, status: "INVALID_ARGUMENT", details: [{ reason: "API_KEY_INVALID" }] } }));
+    if (req.method === "GET") return res.end(JSON.stringify({ name: "models/gemini-3.5-flash-lite" }));
     const sent = JSON.parse(body);
-    calls.push(sent);
-    const start = Number(/\[(\d+)\][^\n]*공항에 도착/.exec(sent.messages[0].content)?.[1] ?? 0);
+    calls.push({ ...sent, url: req.url });
+    const start = Number(/\[(\d+)\][^\n]*공항에 도착/.exec(sent.input)?.[1] ?? 0);
     const text = JSON.stringify({ changed: start > 0, start, level: "chapter", title: start ? "공항에서의 재회" : "" });
-    res.end(JSON.stringify({ id: "msg_1", type: "message", role: "assistant", model: sent.model, content: [{ type: "text", text }], stop_reason: "end_turn", stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } }));
+    res.end(JSON.stringify({ id: "x", status: "completed", steps: [{ type: "thought", signature: "s" }, { type: "model_output", content: [{ type: "text", text }] }] }));
   });
 }).listen(8799, "127.0.0.1");
 
@@ -119,6 +121,9 @@ try {
 
   // 2. 자동 목차: 켠 뒤 10턴
   await panel.click("summary");
+  await panel.fill("#apiKey", "wrong-key");
+  await panel.click("#key button");
+  await panel.getByText("API 키가 올바르지 않아요").waitFor();
   await panel.fill("#apiKey", "test-key");
   await panel.click("#key button");
   await panel.getByText("키가 저장되어 있어요").waitFor();
@@ -134,8 +139,10 @@ try {
   const ai = await until(async () => (await toc()).headings.find((h) => h.source === "ai"), "자동 목차", 15000);
   assert.equal(calls.length, 1);
   assert.equal(ai.title, "공항에서의 재회");
+  assert.equal(calls[0].url, "/v1beta/interactions");
+  assert.equal(calls[0].store, false);
   assert.ok(!JSON.stringify(calls).includes("켜기전대화") && !JSON.stringify(calls).includes("옛날 장면"));
-  assert.ok([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].every((n) => calls[0].messages[0].content.includes(`새대화 ${n}\n`)) && calls[0].messages[0].content.includes("새대답 10"));
+  assert.ok([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].every((n) => calls[0].input.includes(`새대화 ${n}\n`)) && calls[0].input.includes("새대답 10"));
   step("10턴째에 한 번만 확인하고 자동 목차 생성, 켜기 전 대화는 보내지 않음");
   await page.waitForTimeout(300);
   await aligned(ai.id, "공항에 도착");

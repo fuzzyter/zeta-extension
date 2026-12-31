@@ -11,7 +11,11 @@ if (location.hash.includes("menu")) addEventListener("contextmenu", (e) => e.pre
 // 제타 대화창을 흉내 낸 연습용 화면. 내용은 모두 지어낸 글이다.
 const log = document.querySelector("[role=log]"), box = document.getElementById("box");
 let all = [], from = 0, sizes = new Map(), busy = false, replies = 0;
-const loaded = () => all.slice(from);
+// 제타에서 있을 수 있는 까다로운 상황. 주소 뒤 opt=... 로 고른다.
+//  footer: 목록 끝에 메시지가 아닌 줄  hole: 이름 없는 구분 줄이 끼어듦  stuck: 생성 중 표시가 남음
+//  rekey: 새 말이 오면 앞 답의 이름이 바뀜  late: 내 말의 임시 이름이 늦게 바뀜
+const opt = /opt=(\w+)/.exec(location.hash)?.[1] ?? "";
+const loaded = () => [...all.slice(from), ...(opt === "footer" ? [{ id: "list-footer", role: "guide", text: "" }] : [])];
 const size = (m) => sizes.get(m.id) ?? 120; // 그려 보기 전에는 높이를 어림잡는다
 function render() {
   const list = loaded(), total = list.reduce((a, m) => a + size(m), 0);
@@ -24,8 +28,8 @@ function render() {
       keep.add(m.id);
       let el = [...box.children].find((e) => e.dataset.id === m.id);
       if (!el) { el = document.createElement("div"); el.className = "row"; el.dataset.id = m.id; box.append(el); }
-      el.dataset.index = i; el.dataset.key = m.key ?? m.id;
-      const html = m.role === "guide" ? "<p>안내</p>" : m.role === "me" ? `<div class="ml-auto"><span class="caption1">나</span><div class="chat">${m.text}</div></div>`
+      el.dataset.index = i; if (m.role === "divider") delete el.dataset.key; else el.dataset.key = m.key ?? m.id;
+      const html = m.role === "guide" || m.role === "divider" ? "<p>안내</p>" : m.role === "me" ? `<div class="ml-auto"><span class="caption1">나</span><div class="chat">${m.text}</div></div>`
         : `<div ${m.streaming ? 'data-streaming-reply="true"' : ""}><span class="caption1">서윤</span><div class="chat"><p>${m.text}</p></div></div>`;
       if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
       el.style.transform = `translate3d(0,${y}px,0)`;
@@ -47,10 +51,14 @@ log.addEventListener("scroll", () => {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 window.turn = async (mine, reply) => {
   const n = all.length, me = { id: `message-MESSAGE-${n}-x`, key: "pending-user-message", role: "me", text: mine };
+  const before = all[all.length - 1];
+  if (opt === "rekey" && before.role === "bot") { delete before.key; before.id += "2"; }
+  if (opt === "hole") all.push({ id: `divider-${n}`, role: "divider", text: "" });
   all.push(me); render(); log.scrollTop = 0;
   const bot = { id: `message-MESSAGE-${n + 1}-x`, key: `local-reply-${++replies}`, role: "bot", text: reply.slice(0, 5), streaming: true };
   all.push(bot); render(); await sleep(150);
-  delete me.key; bot.text = reply; delete bot.streaming; render(); log.scrollTop = 0;
+  if (opt === "late") setTimeout(() => { delete me.key; render(); }, 1800); else delete me.key;
+  bot.text = reply; if (opt !== "stuck") delete bot.streaming; render(); log.scrollTop = 0;
   await fetch("/api/save", { method: "POST", body: JSON.stringify([me, bot].map(({ key, ...m }) => m)) });
 };
 fetch("/api/state").then((r) => r.json()).then((s) => { all = s; from = Math.max(0, all.length - 40); render(); log.scrollTop = 0; });

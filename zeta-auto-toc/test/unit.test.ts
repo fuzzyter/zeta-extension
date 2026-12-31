@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { adoptLast, afterKey, anchorOf, centered, readingPoint, indexMap, indexOf, learnChain, learnPitch, signOf, topFinder, toTrack } from "../src/layout";
+import { adoptLast, afterKey, anchorOf, centered, readingPoint, indexMap, indexOf, learnChain, learnPitch, placeOf, reconnect, signOf, topFinder, toTrack } from "../src/layout";
 import type { Chain, Row } from "../src/layout";
 import { addLines, emptyBuffer, farEnough, finished, isDue, markChecked, windowOf } from "../src/turns";
-import { checkAnswer } from "../src/ai";
+import { checkAnswer, Declined, explain, readError, readReply } from "../src/ai";
 
 const chainOf = (n: number): Chain => Object.fromEntries(Array.from({ length: n - 1 }, (_, i) => [`m${i + 1}`, `m${i}`]));
 
@@ -104,4 +104,40 @@ test("마지막 답 하나만 보여도 같은 글이면 앞 대화와 이어진
   assert.equal(adoptLast("다른글", signOf("다른 글"), saved, { ...chain }), false);
   assert.equal(adoptLast("진짜9", signOf("긴 답변"), saved, chain), true);
   assert.equal(indexOf("b8", indexMap([{ index: 9, key: "진짜9" }], chain)), 7);
+});
+
+test("제미나이 응답에서 생각 과정은 빼고 답만 읽는다", () => {
+  const steps = [{ type: "thought", summary: [{ type: "text", text: "생각" }] }, { type: "model_output", content: [{ type: "text", text: "답" }] }];
+  assert.equal(readReply({ status: "completed", steps }), "답");
+  assert.throws(() => readReply({ status: "incomplete", steps }));
+  assert.throws(() => readReply(null));
+});
+
+test("오류 이유를 알맞게 안내한다", () => {
+  const invalid = { error: { code: 400, status: "INVALID_ARGUMENT", details: [{ "@type": "ErrorInfo", reason: "API_KEY_INVALID" }] } };
+  assert.match(explain(readError(400, invalid)), /키가 올바르지/);
+  assert.match(explain(readError(400, [invalid])), /키가 올바르지/); // 실제 서버는 배열로 감싸 보내기도 한다
+  assert.match(explain(readError(429, { error: { code: "quota_exceeded" } })), /오늘 쓸 수 있는/);
+  assert.match(explain(readError(429, { error: { code: 429, status: "RESOURCE_EXHAUSTED" } })), /요청이 너무/);
+  assert.ok(readError(400, { error: { code: "safety" } }) instanceof Declined);
+  assert.match(explain(readError(503, null)), /바빠요/);
+});
+
+test("내 메시지를 못 읽었거나 답이 연달아 와도 답마다 한 턴으로 센다", () => {
+  const buf = emptyBuffer(1);
+  addLines(buf, [{ key: "b1", role: "bot", text: "답" }, { key: "b2", role: "bot", text: "답" }]);
+  assert.equal(finished(buf), 2);
+  addLines(buf, turn(3));
+  assert.equal(finished(buf), 3);
+  addLines(buf, [{ key: "u4", role: "me", text: "나" }, { key: "u5", role: "me", text: "나" }]);
+  assert.equal(finished(buf), 3);
+});
+
+test("긴 답에 밀려난 뒤 내 메시지의 이름이 바뀌어도 앞 대화와 이어진다", () => {
+  const chain: Chain = { b2: "u2", [afterKey("b2")]: "b2", [afterKey(afterKey("b2"))]: afterKey("b2") };
+  const known = indexMap([{ index: 5, key: afterKey("b2") }, { index: 6, key: afterKey(afterKey("b2")) }], chain);
+  const rows = [{ index: 5, key: "u3" }, { index: 6, key: afterKey("u3") }];
+  assert.equal(placeOf("b2", indexMap(rows, chain), chain), null); // 끊긴 상태
+  assert.equal(reconnect(rows[0]!, 0, known, chain), true);
+  assert.equal(placeOf("b2", indexMap(rows, chain), chain), 4);
 });

@@ -17,9 +17,12 @@
 </main>
 <details id="settings">
   <summary>AI 설정</summary>
-  <p>자동 목차를 켜면, <b>켠 뒤에 나눈 대화</b>만 약 10턴마다 Anthropic의 AI(Claude Haiku 5.5)로 보내요. 켜기 전 대화는 보내지 않아요. 사용 요금은 내 API 계정에 청구돼요.</p>
-  <form id="key"><input id="apiKey" type="password" autocomplete="off" placeholder="Anthropic API 키" aria-label="Anthropic API 키"><button>저장</button></form>
+  <p>자동 목차를 켜면, <b>켠 뒤에 나눈 대화</b>만 약 10턴마다 구글의 AI(제미나이)로 보내요. 켜기 전 대화는 보내지 않아요.</p>
+  <p class="warn"><b>무료 키로 쓰면</b> 보낸 대화를 구글이 제품 개선에 쓰고 검토자가 읽을 수도 있어요. 개인적인 내용이 있는 방에서는 켜지 마세요. 만 18세 이상만 쓸 수 있어요.</p>
+  <p><a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">Google AI Studio에서 키 받기</a></p>
+  <form id="key"><input id="apiKey" type="password" autocomplete="off" placeholder="제미나이 API 키" aria-label="제미나이 API 키"><button>저장</button></form>
   <p id="keyState" role="status"></p>
+  <p><button id="debug" type="button" class="tool">문제 확인용 정보 복사</button> <small>대화 내용은 들어가지 않아요.</small></p>
 </details>
 <script src="panel.js"></script>
 </body>
