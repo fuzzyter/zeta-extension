@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "제타 자동 목차 (비공식)",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "제타 대화의 상황 변화를 AI가 찾아 스크롤바에 목차로 붙여 줍니다.",
   "minimum_chrome_version": "120",
   "permissions": ["storage", "sidePanel", "contextMenus"],

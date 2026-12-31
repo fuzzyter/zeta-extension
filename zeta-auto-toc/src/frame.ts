@@ -365,11 +365,13 @@ function addHere() {
   const { key, x, y } = picked;
   const target = room;
   const old = headingAt(key); // 이미 목차가 있는 대화면 새로 만들지 않고 고친다
-  adder.form(x, y, { title: old?.title ?? "", level: old?.level ?? 2, editing: Boolean(old) }, (title, level) => {
+  adder.form(x, y, { title: old?.title ?? "", level: old?.level ?? 2, editing: Boolean(old) }, async (title, level) => {
     const heading: Heading = old ? { ...old, title, level } : { id: crypto.randomUUID(), key, title, level, source: "me", createdAt: Date.now() };
-    void send({ type: "PUT_HEADING", room: target, heading });
+    const reply = await send({ type: "PUT_HEADING", room: target, heading });
+    if (!reply?.toc) return false;
     const row = rows.find((r) => r.key === key);
     if (row) flash(row.el, level);
+    return true;
   });
 }
 

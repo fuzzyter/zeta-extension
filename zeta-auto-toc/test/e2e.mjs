@@ -35,7 +35,7 @@ const ctx = await chromium.launchPersistentContext(profile, {
 });
 const step = (s) => console.log("통과:", s);
 try {
-  await ctx.route("https://zeta-ai.io/**", (r) => r.fulfill({ contentType: "text/html", body: `<!doctype html><body style="margin:0;background:#000"><iframe style="display:block;margin:auto;border:0;width:480px;height:800px" src="https://frame.pingpong.ai/v2/index.html#run=1&host=https%3A%2F%2Fzeta-ai.io"></iframe>` }));
+  await ctx.route("https://zeta-ai.io/**", (r) => r.fulfill({ contentType: "text/html", body: `<!doctype html><body style="margin:0;background:#000"><iframe sandbox="allow-scripts allow-same-origin" style="display:block;margin:auto;border:0;width:480px;height:800px" src="https://frame.pingpong.ai/v2/index.html#run=1&host=https%3A%2F%2Fzeta-ai.io"></iframe>` }));
   await ctx.route("https://frame.pingpong.ai/**", (r) => {
     const url = r.request().url();
     if (url.endsWith("/api/state")) return r.fulfill({ json: state });

@@ -12,13 +12,14 @@ const ctx = await chromium.launchPersistentContext(profile, { channel: "msedge",
   args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`, "--force-device-scale-factor=1", "--window-size=1200,900", "--window-position=-2400,0"] });
 let bad = 0;
 try {
-  await ctx.route("https://zeta-ai.io/**", (r) => r.fulfill({ contentType: "text/html", body: `<!doctype html><body style="margin:0"><div style="overflow:hidden"><iframe style="display:block;border:0;width:480px;height:700px;margin-top:${r.request().url().endsWith("cut") ? -100 : 0}px" src="https://frame.pingpong.ai/v2/index.html#host=https%3A%2F%2Fzeta-ai.io${r.request().url().endsWith("cut") ? "&menu=1" : ""}"></iframe></div>` }));
+  await ctx.route("https://zeta-ai.io/**", (r) => r.fulfill({ contentType: "text/html", body: `<!doctype html><body style="margin:0"><div style="overflow:hidden"><iframe sandbox="allow-scripts allow-same-origin" style="display:block;border:0;width:480px;height:700px;margin-top:${r.request().url().endsWith("cut") ? -100 : 0}px" src="https://frame.pingpong.ai/v2/index.html#host=https%3A%2F%2Fzeta-ai.io${r.request().url().endsWith("cut") ? "&menu=1" : ""}"></iframe></div>` }));
   await ctx.route("https://frame.pingpong.ai/**", (r) => r.request().url().endsWith("/api/state") ? r.fulfill({ json: state }) : r.fulfill({ contentType: "text/html", body: html }));
   const sw = ctx.serviceWorkers()[0] ?? (await ctx.waitForEvent("serviceworker", { timeout: 15000 }));
   await sw.evaluate(() => chrome.storage.local.set({ "toc:drag": { headings: [{ id: "h", key: "message-MESSAGE-100-x", title: "표시", level: 1, source: "me", createdAt: 1 }] } }));
   await sw.evaluate(() => chrome.runtime.onMessage.addListener((m, sender) => { if (m.type === "VIEW") self.__frame = sender.frameId; }));
   const page = ctx.pages()[0];
   await page.goto("https://zeta-ai.io/ko/rooms/drag");
+  page.on("console", (m) => { if (/form/i.test(m.text())) console.log("  브라우저:", m.text()); });
   const f = page.frames().find((x) => x.url().includes("pingpong"));
   await page.frameLocator("iframe").locator("#zeta-auto-toc .track").waitFor({ state: "attached" });
   for (let i = 0; i < 12; i++) { await f.evaluate(() => { document.querySelector("[role=log]").scrollTop -= 400; }); await page.waitForTimeout(120); }
@@ -109,13 +110,16 @@ try {
     const tab = (await chrome.tabs.query({})).find((t) => t.url?.includes("zeta-ai.io"));
     chrome.contextMenus.onClicked.dispatch({ menuItemId: "add-heading", frameId: self.__frame }, tab);
   });
-  await f.locator("#zeta-auto-toc-add form").waitFor({ timeout: 3000 });
+  await f.locator("#zeta-auto-toc-add .form").waitFor({ timeout: 3000 });
   await page.screenshot({ path: "docs/screen-add.png", clip: { x: 0, y: 0, width: 480, height: 700 } });
+  await f.locator("#zeta-auto-toc-add .ok").click();
+  await f.locator("#zeta-auto-toc-add").getByText("제목을 적어 주세요").waitFor({ timeout: 2000 });
   await f.locator("#zeta-auto-toc-add input").fill("우클릭 목차");
   await f.locator("#zeta-auto-toc-add").getByText("중요").click();
   await f.locator("#zeta-auto-toc-add .ok").click();
   let made = await until(async () => (await toc()).find((h) => h.title === "우클릭 목차"), "우클릭 추가");
   assert.equal(made.key, p1.key); assert.equal(made.level, 1);
+  await until(async () => !(await f.locator("#zeta-auto-toc-add").count()), "입력창 닫힘");
   pass("우클릭한 바로 그 대화에 목차가 추가됨 (크롬 메뉴)");
 
   // 우클릭: 제타가 자체 메뉴를 띄우는 경우 + 바깥 화면에 위쪽이 잘린 경우
