@@ -4,7 +4,7 @@ AI 캐릭터챗 서비스 제타(zeta)에서 **상황이 바뀐 지점을 AI가 
 
 | 채팅 화면의 스크롤바 목차 | 옆 패널 | 우클릭으로 추가 |
 |---|---|---|
-| <img src="docs/screen-chat.png" width="260" alt="스크롤바 옆에 목차가 붙은 채팅 화면"> | <img src="docs/screen-panel.png" width="260" alt="목차를 모아 보는 옆 패널"> | <img src="docs/screen-add.png" width="260" alt="메시지를 우클릭해 목차를 추가하는 입력창"> |
+| <img src="zeta-auto-toc/docs/screen-chat.png" width="260" alt="스크롤바 옆에 목차가 붙은 채팅 화면"> | <img src="zeta-auto-toc/docs/screen-panel.png" width="260" alt="목차를 모아 보는 옆 패널"> | <img src="zeta-auto-toc/docs/screen-add.png" width="260" alt="메시지를 우클릭해 목차를 추가하는 입력창"> |
 
 <sub>*해당 화면은 실제 zeta가 아닌 예시 채팅창입니다.</sub>
 
