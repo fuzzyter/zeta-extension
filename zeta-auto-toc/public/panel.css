@@ -20,4 +20,6 @@ button:hover{background:color-mix(in srgb,var(--main) 18%,transparent)}
 form{display:flex;gap:6px}
 form button{background:var(--main);color:var(--bg);font-weight:700;padding:6px 12px;white-space:nowrap}
 input[maxlength],#apiKey{flex:1;min-width:0;font:inherit;color:inherit;padding:6px 9px;border:1px solid var(--sub);border-radius:8px;background:var(--bg)}
-#settings{margin-top:16px}.warn{padding:8px 10px;border-radius:8px;background:color-mix(in srgb,var(--big) 16%,transparent)}a{color:var(--main)}summary{cursor:pointer;font-weight:700}#none,#empty{color:var(--sub)}
+#settings{margin-top:16px}a{color:var(--main)}summary{cursor:pointer;font-weight:700}#none,#empty{color:var(--sub)}
+#scan{display:block;margin-top:10px}#scan div{display:flex;align-items:center;gap:6px;margin-top:8px}#scan button{margin-left:auto}#turns{width:64px;font:inherit;color:inherit;padding:5px 8px;border:1px solid var(--sub);border-radius:8px;background:var(--bg)}#scanState{margin:8px 0 0;color:var(--sub)}#scanState:empty{display:none}#scanState.error{color:light-dark(#b3261e,#ff9d94)}button:disabled{opacity:.5;cursor:default}
+form button:hover{background:color-mix(in srgb,var(--main) 85%,var(--text))}

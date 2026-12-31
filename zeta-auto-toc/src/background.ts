@@ -1,9 +1,9 @@
 // 저장과 AI 호출을 맡는다. 목차는 여기서만 고쳐서, 자동 생성과 직접 편집이 서로 덮어쓰지 않게 한다.
-import { checkKey, Declined, explain, findChange } from "./ai";
-import { addLines, emptyBuffer, farEnough, finished, isDue, markChecked, waiting, windowOf } from "./turns";
+import { checkKey, Declined, explain, explainScan, findChange, findChanges } from "./ai";
+import { addLines, emptyBuffer, farEnough, finished, isDue, markChecked, pickApart, waiting, windowOf } from "./turns";
 import type { Buffer } from "./turns";
 import { API_KEY as KEY, bufKey, roomOf, tocKey } from "./types";
-import type { Request, Toc } from "./types";
+import type { Heading, Request, Toc } from "./types";
 
 const store = chrome.storage.local;
 const getToc = async (room: string): Promise<Toc> => ((await store.get(tocKey(room)))[tocKey(room)] as Toc) ?? { headings: [] };
@@ -87,6 +87,46 @@ async function analyze(room: string) {
   }
 }
 
+const scanning = new Set<string>();
+
+/** 최근 대화를 바로 검사한다. 자동 목차를 켰는지와 상관없고, 자동 목차의 턴 세기도 건드리지 않는다. */
+async function scanNow({ room, lines, taken }: Extract<Request, { type: "SCAN" }>): Promise<{ ok: boolean; error?: string; added?: string[]; near?: number }> {
+  if (scanning.has(room)) return { ok: false, error: "이미 찾고 있어요." };
+  const apiKey = await getApiKey();
+  if (!apiKey) return { ok: false, error: "먼저 AI 설정에 API 키를 넣어 주세요." };
+  scanning.add(room);
+  const awake = setInterval(() => void chrome.runtime.getPlatformInfo(), 20_000);
+  try {
+    const marked = lines.flatMap((l, i) => (taken.includes(l.turn) ? [i + 1] : []));
+    const found = (await findChanges(apiKey, lines, marked)).map((f) => ({ ...f, key: lines[f.start - 1]!.key, turn: lines[f.start - 1]!.turn }));
+    let added: Heading[] = [];
+    await editToc(room, async (toc) => {
+      // 기다리는 사이에 새로 생긴 목차도 피한다
+      const since = lines.filter((l) => toc.headings.some((h) => h.key === l.key)).map((l) => l.turn);
+      const first = !toc.headings.some((h) => h.source === "ai");
+      const picked = pickApart(found, [...taken, ...since]);
+      added = picked.map((f, i) => ({
+        id: crypto.randomUUID(), key: f.key, title: f.title, level: first && i === 0 ? 1 : f.level, source: "ai", createdAt: Date.now() + i,
+      }));
+      toc.headings.push(...added);
+      // 자동 목차도 방금 만든 목차와 간격을 지키게 한다
+      const buf = await getBuf(room);
+      const last = picked[picked.length - 1];
+      if (!buf || !last) return;
+      const shared = buf.items.map((i) => ({ at: i.turn, line: lines.find((l) => l.key === i.key) })).find((x) => x.line);
+      const shift = shared ? shared.at - shared.line!.turn : finished(buf) - lines[lines.length - 1]!.turn;
+      buf.lastHeading = Math.max(buf.lastHeading ?? -Infinity, last.turn + shift);
+      await store.set({ [bufKey(room)]: buf });
+    });
+    return { ok: true, added: added.map((h) => h.title), near: found.length - added.length };
+  } catch (e) {
+    return { ok: false, error: explainScan(e) };
+  } finally {
+    clearInterval(awake);
+    scanning.delete(room);
+  }
+}
+
 async function handle(m: Request, sender: chrome.runtime.MessageSender): Promise<unknown> {
   switch (m.type) {
     case "GET_ROOM":
@@ -137,6 +177,8 @@ async function handle(m: Request, sender: chrome.runtime.MessageSender): Promise
       });
     case "DELETE_HEADING":
       return editToc(m.room, (toc) => { toc.headings = toc.headings.filter((h) => h.id !== m.id); });
+    case "SCAN":
+      return scanNow(m);
     case "SAVE_KEY":
       if (!m.apiKey) { await store.remove(KEY); return { ok: true }; }
       try {

@@ -1,5 +1,5 @@
 // 옆 패널: 목차 모아보기, 고치기, 직접 추가하기, 자동 목차 켜고 끄기.
-import { CHECK_EVERY } from "./turns";
+import { CHECK_EVERY, SCAN_MAX } from "./turns";
 import { API_KEY, roomOf, tocKey } from "./types";
 import type { FrameRequest, Heading, Request, Toc, View } from "./types";
 
@@ -93,7 +93,7 @@ function draw() {
   if (!room) return;
   auto.checked = Boolean(toc.auto?.on);
   $("hint").textContent = toc.auto?.on
-    ? `다음 확인까지 ${Math.max(0, CHECK_EVERY - toc.auto.waiting)}턴 · 켠 뒤의 대화만 읽어요`
+    ? `다음 확인까지 ${Math.max(0, CHECK_EVERY - toc.auto.waiting)}턴 · 켠 뒤의 대화를 약 10턴마다 확인해 중요 사건을 목차로 만듭니다.`
     : "켜면 그 뒤의 대화부터 상황 변화를 찾아요";
   status.textContent = toc.auto?.on ? toc.status?.text ?? "" : "";
   status.className = toc.status?.kind ?? "";
@@ -103,13 +103,13 @@ function draw() {
 }
 
 function drawKey() {
-  $("keyState").textContent = hasKey ? "키가 저장되어 있어요. 빈칸으로 저장하면 지워져요." : "";
+  $("keyState").textContent = hasKey ? "키 저장 완료 · 빈칸으로 저장 시 삭제" : "";
 }
 
 async function connect() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   const next = roomOf(tab?.url);
-  if (next !== room) { editing = null; notice.textContent = ""; view = null; toc = { headings: [] }; }
+  if (next !== room) { editing = null; notice.textContent = ""; $("scanState").textContent = ""; view = null; toc = { headings: [] }; }
   tabId = tab?.id;
   room = next;
   if (room) {
@@ -125,15 +125,38 @@ async function connect() {
   draw();
 }
 
+function needKey() {
+  ($("settings") as HTMLDetailsElement).open = true;
+  $("apiKey").focus();
+  notice.textContent = "먼저 아래 AI 설정에 API 키를 넣어 주세요.";
+}
+
+$<HTMLInputElement>("turns").max = String(SCAN_MAX);
+$<HTMLFormElement>("scan").onsubmit = async (e) => {
+  e.preventDefault();
+  if (!hasKey) return needKey();
+  const target = room;
+  const turns = Number($<HTMLInputElement>("turns").value);
+  const ok = $("scan").querySelector("button")!;
+  const state = $("scanState");
+  const show = (text: string, error = false) => { state.textContent = text; state.className = error ? "error" : ""; };
+  ok.disabled = true;
+  notice.textContent = "";
+  show(`최근 ${turns}턴을 읽고 AI에게 묻는 중이에요… 화면이 잠깐 움직여요.`);
+  const r = await ask({ type: "FRAME_SCAN", turns });
+  ok.disabled = false;
+  if (room !== target) return show("");
+  if (!r?.ok) return show(r?.error ?? NOT_READY, true);
+  const near = r.near ? ` 기존 목차와 5턴보다 가까운 ${r.near}개는 뺐어요.` : "";
+  show(r.added.length ? `${r.turns}턴에서 ${r.added.length}개를 추가했어요: ${r.added.join(", ")}.${near}` : near ? `새로 추가한 목차는 없어요.${near}` : `${r.turns}턴 안에는 뚜렷한 상황 변화가 없었어요.`);
+};
+
 auto.onchange = async () => {
   notice.textContent = "";
   if (!auto.checked) { await save({ type: "STOP_AUTO", room: room! }); return; }
   if (!hasKey) {
     auto.checked = false;
-    ($("settings") as HTMLDetailsElement).open = true;
-    $("apiKey").focus();
-    notice.textContent = "먼저 아래 AI 설정에 API 키를 넣어 주세요.";
-    return;
+    return needKey();
   }
   const r = await ask({ type: "FRAME_START_AUTO" });
   if (!r?.ok) { auto.checked = false; notice.textContent = r?.error ?? NOT_READY; }

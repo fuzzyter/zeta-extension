@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { adoptLast, afterKey, anchorOf, centered, readingPoint, indexMap, indexOf, learnChain, learnPitch, placeOf, reconnect, signOf, topFinder, toTrack } from "../src/layout";
 import type { Chain, Row } from "../src/layout";
-import { addLines, emptyBuffer, farEnough, finished, isDue, markChecked, windowOf } from "../src/turns";
+import { addLines, emptyBuffer, farEnough, finished, lastTurns, pickApart, isDue, markChecked, windowOf } from "../src/turns";
 import { checkAnswer, Declined, explain, readError, readReply } from "../src/ai";
 
 const chainOf = (n: number): Chain => Object.fromEntries(Array.from({ length: n - 1 }, (_, i) => [`m${i + 1}`, `m${i}`]));
@@ -140,4 +140,17 @@ test("긴 답에 밀려난 뒤 내 메시지의 이름이 바뀌어도 앞 대�
   assert.equal(placeOf("b2", indexMap(rows, chain), chain), null); // 끊긴 상태
   assert.equal(reconnect(rows[0]!, 0, known, chain), true);
   assert.equal(placeOf("b2", indexMap(rows, chain), chain), 4);
+});
+
+test("최근 N턴만 고르고, 답이 없는 마지막 말은 뺀다", () => {
+  const lines = [1, 2, 3, 4].flatMap(turn);
+  const got = lastTurns([...lines, { key: "u5", role: "me", text: "나" }], 2);
+  assert.deepEqual(got.map((l) => [l.key, l.turn]), [["u3", 1], ["b3", 1], ["u4", 2], ["b4", 2]]);
+  assert.equal(lastTurns(lines, 50).length, 8);
+  assert.equal(lastTurns([], 5).length, 0);
+});
+
+test("여러 개를 찾아도 기존 목차와 서로 5턴 이상 떨어진 것만 남긴다", () => {
+  const f = (at: number, level: 1 | 2) => ({ turn: at, level });
+  assert.deepEqual(pickApart([f(3, 2), f(8, 2), f(20, 2), f(22, 1), f(30, 2)], [0, 34]).map((x) => x.turn), [8, 22]);
 });

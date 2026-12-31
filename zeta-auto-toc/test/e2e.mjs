@@ -126,7 +126,7 @@ try {
   await panel.getByText("API 키가 올바르지 않아요").waitFor();
   await panel.fill("#apiKey", "test-key");
   await panel.click("#key button");
-  await panel.getByText("키가 저장되어 있어요").waitFor();
+  await panel.getByText("키 저장 완료").waitFor();
   await panel.click("#auto");
   await page.bringToFront();
   await until(async () => (await toc()).auto?.on, "켜기");
@@ -158,7 +158,6 @@ try {
   await rail().locator(".rail").hover({ timeout: 3000 }).catch((e) => { console.log("  원인", e.message.split("\n").slice(0, 14).join(" | ")); throw e; });
   await page.waitForTimeout(300);
   await page.screenshot({ path: "docs/screen-chat.png" });
-  await panel.screenshot({ path: "docs/screen-panel.png" });
 
   // 3. 새로고침 뒤에도 같은 메시지
   await page.reload();

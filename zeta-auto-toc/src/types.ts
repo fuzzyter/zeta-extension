@@ -56,6 +56,8 @@ export type Request =
   | { type: "RETEXT"; room: string; line: Line }
   | { type: "PUT_HEADING"; room: string; heading: Heading }
   | { type: "DELETE_HEADING"; room: string; id: string }
+  /** 최근 대화를 지금 바로 검사한다. taken: 이미 목차가 있는 턴. lines 의 턴 번호와 같은 기준이며, 검사 구간보다 앞이면 0 이하다 */
+  | { type: "SCAN"; room: string; lines: (Line & { turn: number })[]; taken: number[] }
   | { type: "SAVE_KEY"; apiKey: string }
   | { type: "VIEW"; view: View };
 
@@ -64,6 +66,7 @@ export type FrameRequest =
   | { type: "FRAME_VIEW" }
   | { type: "FRAME_START_AUTO" }
   | { type: "FRAME_JUMP"; id: string }
+  | { type: "FRAME_SCAN"; turns: number }
   | { type: "FRAME_ANCHOR" }
   /** 문제를 찾기 위한 상태. 대화 내용은 담지 않는다 */
   | { type: "FRAME_DEBUG" }

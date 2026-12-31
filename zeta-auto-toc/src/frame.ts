@@ -5,6 +5,7 @@ import { findLog, forgetAliases, GUIDE, headerBottom, OTHER, readLine, readRows,
 import type { ZetaRow } from "./zeta";
 import { createRail } from "./rail";
 import { createAdder } from "./add";
+import { lastTurns, MIN_GAP, SCAN_MAX } from "./turns";
 import { chainKey, tocKey } from "./types";
 import type { FrameRequest, Heading, HeadingView, Line, Request, Toc, View } from "./types";
 
@@ -424,6 +425,84 @@ async function startAuto(): Promise<{ ok: boolean; error?: string }> {
   return ready ? { ok: true } : { ok: false, error: "답변이 끝난 뒤에 켜 주세요." };
 }
 
+// ---------- 최근 대화를 지금 바로 검사하기 ----------
+
+/** 맨 아래에서 위로 올라가며 최근 count 턴을 읽는다. 화면에 없던 대화는 스크롤해서 불러온다. */
+async function readRecent(count: number, token: number): Promise<Line[] | string> {
+  const got = new Map<string, Line | null>(); // null = 대화가 아닌 줄
+  const skip = new Set<number>();
+  let stuck = 0;
+  let sign = "";
+  scroller(log!).set(scroller(log!).max());
+  await wait(200);
+  for (let step = 0; step < 600; step++) {
+    if (token !== jumpToken) return "직접 움직여서 멈췄어요. 찾는 동안에는 스크롤하지 말아 주세요.";
+    if (!refresh() || !log) return "대화창을 찾지 못했어요.";
+    if (isGenerating()) return "답변이 끝난 뒤에 눌러 주세요.";
+    for (const r of rows) got.set(r.key, r.message && r.key !== GUIDE ? readLine(r) : null);
+
+    // 가장 최신 메시지부터 끊기지 않고 읽은 곳까지 거슬러 올라간다
+    const at = new Map<number, Line | null>();
+    for (const [key, line] of got) { const i = indexOf(key, map); if (i !== null && (line || !at.has(i))) at.set(i, line); }
+    const lines: Line[] = [];
+    let bots = 0;
+    let i = Math.max(...at.keys());
+    for (; bots <= count && (at.has(i) || skip.has(i)); i--) {
+      const line = at.get(i);
+      if (!line?.text) continue;
+      lines.unshift(line);
+      if (line.role === "bot") bots++;
+    }
+    if (bots > count || at.get(i + 1) === null && got.has(GUIDE) && indexOf(GUIDE, map) === i + 1) return lines;
+
+    const now = `${log.scrollHeight}|${rows[0]!.key}|${i}`;
+    stuck = now === sign ? stuck + 1 : 0;
+    sign = now;
+    if (i < 0) {
+      if (stuck >= 8) return lines; // 더 불러올 옛 대화가 없다
+      scroller(log).set(0);
+      await wait(300);
+    } else {
+      if (stuck >= 15) skip.add(i); // 읽을 수 없는 줄
+      scroller(log).set(centered(anchorFinder()(i), log.scrollHeight, log.clientHeight));
+      await wait(80);
+    }
+  }
+  return "대화가 너무 길어 중간에 멈췄어요. 턴 수를 줄여 주세요.";
+}
+
+async function scanRecent(turns: number): Promise<{ ok: boolean; error?: string; added?: string[]; near?: number; turns?: number }> {
+  if (!Number.isInteger(turns) || turns < 1 || turns > SCAN_MAX) return { ok: false, error: `1부터 ${SCAN_MAX}까지 넣어 주세요.` };
+  if (!room || !refresh() || !log) return { ok: false, error: "제타 대화방을 열어 주세요." };
+  if (isGenerating()) return { ok: false, error: "답변이 끝난 뒤에 눌러 주세요." };
+  const target = room;
+  const back = scroller(log).max() - scroller(log).get();
+  const token = ++jumpToken;
+  jumping = token; // 읽으러 다니는 동안에는 배경 효과를 재생하지 않는다
+  let read: Line[] | string;
+  let taken: number[] = [];
+  let lines: ReturnType<typeof lastTurns> = [];
+  try {
+    // 바로 앞에 있는 목차와의 간격도 재야 해서 몇 턴 더 읽는다. 더 읽은 글은 AI에게 보내지 않는다
+    read = await readRecent(turns + MIN_GAP, token);
+    if (typeof read !== "string") {
+      const wide = lastTurns(read, turns + MIN_GAP);
+      const extra = Math.max(0, (wide[wide.length - 1]?.turn ?? 0) - turns);
+      const places = new Map(wide.map((l) => [indexOf(l.key, map), l.turn - extra]));
+      taken = toc.headings.map((h) => places.get(indexOf(h.key, map))).filter((t): t is number => t !== undefined);
+      lines = wide.filter((l) => l.turn > extra).map((l) => ({ ...l, turn: l.turn - extra }));
+    }
+  } finally {
+    if (jumping === token) jumping = 0;
+  }
+  if (token === jumpToken && log) scroller(log).set(scroller(log).max() - back); // 보던 자리로 돌아간다
+  if (typeof read === "string") return { ok: false, error: read };
+  if (room !== target) return { ok: false, error: "대화방이 바뀌어서 멈췄어요." };
+  if (!lines.length) return { ok: false, error: "검사할 대화가 없어요." };
+  const reply = await send({ type: "SCAN", room: target, lines, taken });
+  return reply ? { ...reply, turns: lines[lines.length - 1]!.turn } : { ok: false, error: "확장 프로그램과 연결이 끊겼어요. 제타 페이지를 새로고침해 주세요." };
+}
+
 /** 대화 내용 없이 화면 구조와 턴 세기 상태만 모은다. */
 function debugInfo() {
   refresh();
@@ -511,6 +590,7 @@ function start() {
       case "FRAME_DEBUG": reply(debugInfo()); return false;
       case "FRAME_ADD_HERE": addHere(); return false;
       case "FRAME_START_AUTO": void startAuto().then(reply); return true;
+      case "FRAME_SCAN": void scanRecent(message.turns).then(reply); return true;
       case "FRAME_JUMP": void jump(message.id).then(reply); return true;
       case "FRAME_ANCHOR": {
         // 지금 화면 가운데에 있는 메시지. 맨 위나 맨 아래까지 갔으면 첫 메시지나 마지막 메시지
