@@ -16,6 +16,10 @@ export const findLog = () => document.querySelector<HTMLElement>(LOG);
 /** 지금 쓰이고 있는 답변의 글. 생성 중이 아니면 null */
 export const streamingText = () => document.querySelector<HTMLElement>(STREAMING)?.textContent ?? null;
 
+/** 채팅방 위쪽 제목줄에 적힌 캐릭터(채팅) 이름 */
+export const chatName = () =>
+  document.querySelector<HTMLElement>('[data-testid="chat-header-profile"]')?.innerText.split("\n").map((s) => s.trim()).find(Boolean) ?? "";
+
 /** 대화 위를 덮는 제목줄의 아래쪽 끝(화면 기준 px). 없으면 0 */
 export function headerBottom(): number {
   const parts = document.querySelectorAll('[data-testid="chat-header-profile"], [data-testid="chat-header-model"], [aria-label="Open chat menu"]');

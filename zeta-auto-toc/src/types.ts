@@ -42,6 +42,8 @@ export interface HeadingView {
 
 export interface View {
   room: string;
+  /** 채팅방 위쪽에 적힌 캐릭터(채팅) 이름. 못 읽으면 빈 문자열 */
+  name: string;
   items: HeadingView[];
   currentId: string | null;
 }

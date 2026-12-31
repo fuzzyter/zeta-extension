@@ -1,7 +1,7 @@
 // 제타 대화창 안에서 실행된다. 메시지 순서를 기억하고, 스크롤바 목차를 그리고, 새 대화를 백그라운드에 넘긴다.
 import { adoptLast, anchorOf, centered, indexMap, indexOf, learnChain, learnPitch, placeOf, readingPoint, reconnect, signOf, topFinder } from "./layout";
 import type { Chain, LastSeen } from "./layout";
-import { findLog, forgetAliases, GUIDE, headerBottom, OTHER, readLine, readRows, scroller, streamingText } from "./zeta";
+import { chatName, findLog, forgetAliases, GUIDE, headerBottom, OTHER, readLine, readRows, scroller, streamingText } from "./zeta";
 import type { ZetaRow } from "./zeta";
 import { createRail } from "./rail";
 import { createAdder } from "./add";
@@ -182,7 +182,7 @@ function draw() {
     scrolled, marks, current,
     hidden: hidden.map(({ h }) => ({ id: h.id, title: h.title })),
   });
-  const next: View = { room: room!, items: items.map(({ v }) => v), currentId: current };
+  const next: View = { room: room!, name: chatName(), items: items.map(({ v }) => v), currentId: current };
   if (JSON.stringify(next) !== JSON.stringify(view)) {
     view = next;
     void send({ type: "VIEW", view: next });

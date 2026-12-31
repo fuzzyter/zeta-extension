@@ -61,7 +61,7 @@ try {
   let text = await press(3);
   assert.deepEqual(sentNumbers(), range(116, 121));
   assert.equal((await toc()).length, 1);
-  assert.match(text, /가까운 1개는 뺐어요/);
+  assert.match(text, /^추가된 목차 없음\n목차는 최소 5턴마다 생성됩니다\.$/);
   pass("3턴이면 딱 3턴만 보내고, 검사 구간 밖의 목차와 4턴 거리여도 추가하지 않음");
   assert.ok(Math.abs((await f.evaluate(() => document.querySelector("[role=log]").scrollTop)) + 500) < 3);
   pass("끝나면 보던 자리로 돌아옴");
@@ -70,11 +70,19 @@ try {
   assert.deepEqual(sentNumbers(), range(22, 121));
   let hs = await toc();
   assert.deepEqual(hs.slice(1).map((h) => [h.key, h.title, h.level]), [["message-MESSAGE-30-x", "이동 30", 1], ["message-MESSAGE-60-x", "이동 60", 2]]);
+  assert.equal(text, "목차 2개 추가: 이동 30, 이동 60.\n목차는 최소 5턴마다 생성됩니다.");
+  assert.equal(await panel.locator("#name").textContent(), "연습용 대화방");
+  const bar = await panel.locator("#settings").boundingBox();
+  assert.ok(Math.abs(bar.y + bar.height - 760) < 1);
+  pass("채팅 이름이 보이고 AI 설정은 패널 맨 아래에 붙어 있음");
   pass(`50턴을 순서대로 빠짐없이 읽고 여러 개 추가 · "${text}"`);
-  await panel.screenshot({ path: "docs/screen-panel.png", clip: { x: 0, y: 0, width: 420, height: 620 } });
+  await panel.screenshot({ path: "docs/screen-panel.png", clip: { x: 0, y: 0, width: 420, height: 760 } });
+  await panel.click("#settings summary");
+  await panel.screenshot({ path: ".test-build/panel-open.png" });
+  await panel.click("#settings summary");
   text = await press(50);
   assert.equal((await toc()).length, 3);
-  assert.match(text, /새로 추가한 목차는 없어요/);
+  assert.match(text, /^추가된 목차 없음/);
   pass("다시 눌러도 같은 자리에 겹쳐 만들지 않음");
 
   const before = calls.length;

@@ -1,5 +1,5 @@
 // 옆 패널: 목차 모아보기, 고치기, 직접 추가하기, 자동 목차 켜고 끄기.
-import { CHECK_EVERY, SCAN_MAX } from "./turns";
+import { CHECK_EVERY, MIN_GAP, SCAN_MAX } from "./turns";
 import { API_KEY, roomOf, tocKey } from "./types";
 import type { FrameRequest, Heading, Request, Toc, View } from "./types";
 
@@ -97,6 +97,9 @@ function draw() {
     : "켜면 그 뒤의 대화부터 상황 변화를 찾아요";
   status.textContent = toc.auto?.on ? toc.status?.text ?? "" : "";
   status.className = toc.status?.kind ?? "";
+  const name = view?.room === room ? view.name : "";
+  $("name").textContent = name;
+  $("name").hidden = !name;
   const items = ordered();
   $("none").hidden = items.length > 0;
   list.replaceChildren(...items.map(({ h, v }) => item(h, v?.state)));
@@ -147,8 +150,9 @@ $<HTMLFormElement>("scan").onsubmit = async (e) => {
   ok.disabled = false;
   if (room !== target) return show("");
   if (!r?.ok) return show(r?.error ?? NOT_READY, true);
-  const near = r.near ? ` 기존 목차와 5턴보다 가까운 ${r.near}개는 뺐어요.` : "";
-  show(r.added.length ? `${r.turns}턴에서 ${r.added.length}개를 추가했어요: ${r.added.join(", ")}.${near}` : near ? `새로 추가한 목차는 없어요.${near}` : `${r.turns}턴 안에는 뚜렷한 상황 변화가 없었어요.`);
+  const near = r.near ? `\n목차는 최소 ${MIN_GAP}턴마다 생성됩니다.` : "";
+  const titles = r.added.join(", ");
+  show(r.added.length ? `목차 ${r.added.length}개 추가: ${titles}${/[.!?…]$/.test(titles) ? "" : "."}${near}` : near ? `추가된 목차 없음${near}` : `${r.turns}턴 안에는 뚜렷한 상황 변화가 없었어요.`);
 };
 
 auto.onchange = async () => {
