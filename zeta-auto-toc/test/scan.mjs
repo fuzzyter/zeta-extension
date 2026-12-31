@@ -77,7 +77,6 @@ try {
   assert.ok(Math.abs(bar.y + bar.height - 760) < 1);
   pass("채팅 이름이 보이고 AI 설정은 패널 맨 아래에 붙어 있음");
   pass(`50턴을 순서대로 빠짐없이 읽고 여러 개 추가 · "${text}"`);
-  await panel.screenshot({ path: "docs/screen-panel.png", clip: { x: 0, y: 0, width: 420, height: 760 } });
   const show = async (n, path) => {
     await panel.click(`#list li:nth-child(${n}) .go`);
     await panel.waitForFunction((n) => document.querySelector(`#list li:nth-child(${n})`).matches(".now"), n);
@@ -110,5 +109,17 @@ try {
   await f.evaluate(() => document.dispatchEvent(new WheelEvent("wheel", { bubbles: true })));
   await panel.getByText("직접 움직여서 멈췄어요").waitFor({ timeout: 5000 });
   pass("거절당하거나 도중에 직접 스크롤하면 이유를 알려 줌");
+
+  // 설명서에 넣을 패널 그림
+  await page.evaluate(() => document.body.insertAdjacentHTML("afterbegin", `<div data-testid="chat-header-profile">비 오는 날의 서윤</div>`));
+  await sw.evaluate((h) => chrome.storage.local.set({ "toc:scan": { headings: h, auto: { on: true, period: 1, tail: "message-MESSAGE-121-x", waiting: 3 } } }),
+    [[4, "우산을 빌려준 날", 1], [22, "카페에서 다시 만남", 2], [48, "말하지 못한 비밀", 2], [70, "다투고 헤어진 밤", 1], [96, "공항에서의 재회", 1], [112, "함께 돌아가는 길", 2]].map(([n, title, level]) => ({ ...heading(n, title), level })));
+  await panel.reload();
+  await panel.getByText("비 오는 날의 서윤").waitFor();
+  await panel.click("#list li:nth-child(5) .go");
+  await panel.waitForFunction(() => document.querySelector("#list li:nth-child(5)").matches(".now"));
+  await panel.mouse.move(5, 650);
+  await panel.evaluate(() => document.activeElement.blur());
+  await panel.screenshot({ path: "docs/screen-panel.png", clip: { x: 0, y: 0, width: 420, height: 760 } });
   console.log("모두 통과");
 } finally { await ctx.close(); api.close(); await rm(profile, { recursive: true, force: true }).catch(() => {}); }

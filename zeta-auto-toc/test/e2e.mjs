@@ -157,7 +157,7 @@ try {
   console.log("  화면 폭", JSON.stringify(shown));
   await rail().locator(".rail").hover({ timeout: 3000 }).catch((e) => { console.log("  원인", e.message.split("\n").slice(0, 14).join(" | ")); throw e; });
   await page.waitForTimeout(300);
-  await page.screenshot({ path: "docs/screen-chat.png" });
+  await page.screenshot({ path: "docs/screen-chat.png", clip: await page.locator("iframe").first().boundingBox() });
 
   // 3. 새로고침 뒤에도 같은 메시지
   await page.reload();
