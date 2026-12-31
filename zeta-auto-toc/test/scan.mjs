@@ -27,8 +27,9 @@ const ctx = await chromium.launchPersistentContext(profile, { channel: "msedge",
   args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`, "--force-device-scale-factor=1", "--window-size=1200,900", "--window-position=-2400,0", "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding"] });
 const pass = (s) => console.log("통과:", s);
 try {
-  await ctx.route("https://zeta-ai.io/**", (r) => r.fulfill({ contentType: "text/html", body: `<!doctype html><body style="margin:0"><iframe sandbox="allow-scripts allow-same-origin" style="border:0;width:480px;height:700px" src="https://frame.pingpong.ai/v2/index.html#host=https%3A%2F%2Fzeta-ai.io"></iframe>` }));
-  await ctx.route("https://frame.pingpong.ai/**", (r) => r.request().url().endsWith("/api/state") ? r.fulfill({ json: state }) : r.fulfill({ contentType: "text/html", body: html }));
+  await ctx.route("https://zeta-ai.io/**", (r) => r.fulfill({ contentType: "text/html", body: `<!doctype html><meta charset="utf-8"><body style="margin:0"><div data-testid="chat-header-profile"><span>바깥 제목줄</span></div><iframe sandbox="allow-scripts allow-same-origin" style="border:0;width:480px;height:700px" src="https://frame.pingpong.ai/v2/index.html#host=https%3A%2F%2Fzeta-ai.io"></iframe>` }));
+  await ctx.route("https://frame.pingpong.ai/**", (r) => r.request().url().endsWith("/api/state") ? r.fulfill({ json: state }) : r.fulfill({ contentType: "text/html", body: html.replace(/<header>.*?<\/header>/, "") }));
+  await ctx.route("https://zeta-ai.io/ko/plots/**", (r) => r.fulfill({ contentType: "text/html", body: "<!doctype html><meta charset=utf-8><title>제타</title><h3>소개 페이지 제목</h3><h3>소개</h3>" }));
   const sw = ctx.serviceWorkers()[0] ?? (await ctx.waitForEvent("serviceworker", { timeout: 15000 }));
   const heading = (n, title) => ({ id: `h${n}`, key: `message-MESSAGE-${n}-x`, title, level: 2, source: "me", createdAt: n });
   await sw.evaluate((h) => chrome.storage.local.set({ geminiKey: "k", "toc:scan": { headings: [h] } }), heading(108, "직접 만든 목차"));
@@ -71,12 +72,23 @@ try {
   let hs = await toc();
   assert.deepEqual(hs.slice(1).map((h) => [h.key, h.title, h.level]), [["message-MESSAGE-30-x", "이동 30", 1], ["message-MESSAGE-60-x", "이동 60", 2]]);
   assert.equal(text, "목차 2개 추가: 이동 30, 이동 60.\n목차는 최소 5턴마다 생성됩니다.");
-  assert.equal(await panel.locator("#name").textContent(), "연습용 대화방");
+  assert.equal(await panel.locator("#name").textContent(), "바깥 제목줄");
   const bar = await panel.locator("#settings").boundingBox();
   assert.ok(Math.abs(bar.y + bar.height - 760) < 1);
   pass("채팅 이름이 보이고 AI 설정은 패널 맨 아래에 붙어 있음");
   pass(`50턴을 순서대로 빠짐없이 읽고 여러 개 추가 · "${text}"`);
   await panel.screenshot({ path: "docs/screen-panel.png", clip: { x: 0, y: 0, width: 420, height: 760 } });
+  const show = async (n, path) => {
+    await panel.click(`#list li:nth-child(${n}) .go`);
+    await panel.waitForFunction((n) => document.querySelector(`#list li:nth-child(${n})`).matches(".now"), n);
+    await panel.mouse.move(5, 600);
+    await panel.screenshot({ path });
+  };
+  await show(1, ".test-build/now-major.png");
+  await show(2, ".test-build/now-basic.png");
+  await page.evaluate(() => { document.querySelector("[data-testid]").remove(); document.head.insertAdjacentHTML("beforeend", `<link rel="canonical" href="https://zeta-ai.io/ko/plots/abc-1/profile">`); });
+  await panel.waitForFunction(() => document.querySelector("#name").textContent === "소개 페이지 제목", null, { timeout: 5000 });
+  pass("제목줄이 없으면 캐릭터 소개 페이지에서 제목을 읽음");
   await panel.click("#settings summary");
   await panel.screenshot({ path: ".test-build/panel-open.png" });
   await panel.click("#settings summary");

@@ -9,13 +9,13 @@ small{display:block;color:var(--sub)}
 #status{margin:8px 0 0;color:var(--sub)}#status:empty,#notice:empty,#keyState:empty{display:none}
 #status.error,#notice{color:light-dark(#b3261e,#ff9d94)}
 ol{list-style:none;margin:14px 0;padding:0}
-li{display:flex;align-items:center;gap:2px;padding:2px 4px;border-radius:8px;border-left:3px solid transparent}
+li{display:flex;align-items:center;gap:2px;padding:2px 4px;border-radius:8px}
 li.sub{margin-left:16px}li:not(.sub) .go{font-weight:700}
-li.now{background:var(--card);border-left-color:var(--main)}
+li.now{--glow:var(--main);background:linear-gradient(to right,color-mix(in srgb,var(--glow) 32%,transparent),transparent)}li.now:not(.sub){--glow:light-dark(#ffc400,#ffd166)}
 li.away .go{color:var(--sub)}
 .go{flex:1;min-width:0;text-align:left;overflow-wrap:anywhere}
 button{font:inherit;color:inherit;border:0;background:none;border-radius:8px;padding:5px 6px;cursor:pointer}
-button:hover{background:color-mix(in srgb,var(--main) 18%,transparent)}
+button:hover{background:#8883}
 .tool{color:var(--sub);font-size:12px;white-space:nowrap}
 form{display:flex;gap:6px}
 form button{background:var(--main);color:var(--bg);font-weight:700;padding:6px 12px;white-space:nowrap}

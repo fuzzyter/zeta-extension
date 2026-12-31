@@ -13,6 +13,7 @@ let toc: Toc = { headings: [] };
 let view: View | null = null;
 let editing: string | null = null;
 let hasKey = false;
+let pageName = ""; // 바깥 제타 페이지에서 읽은 채팅 제목
 
 const save = (message: Request) => chrome.runtime.sendMessage(message);
 const ask = async (message: FrameRequest) => {
@@ -87,6 +88,22 @@ function item(h: Heading, state: string | undefined) {
   return li;
 }
 
+function drawName() {
+  const name = pageName || (view?.room === room ? view.name : "") || "";
+  $("name").textContent = name;
+  $("name").hidden = !name;
+}
+
+/** 제목은 방에 들어온 뒤 조금 늦게 나타나고 방을 옮기면 바뀌므로 계속 확인한다. */
+async function readName() {
+  const target = room;
+  if (!target || document.hidden) return;
+  const answer = await ask({ type: "PAGE_NAME" });
+  if (room !== target || answer?.room !== target || answer.name === pageName) return;
+  pageName = answer.name;
+  drawName();
+}
+
 function draw() {
   main.hidden = !room;
   $("empty").hidden = Boolean(room);
@@ -97,9 +114,7 @@ function draw() {
     : "켜면 그 뒤의 대화부터 상황 변화를 찾아요";
   status.textContent = toc.auto?.on ? toc.status?.text ?? "" : "";
   status.className = toc.status?.kind ?? "";
-  const name = view?.room === room ? view.name : "";
-  $("name").textContent = name;
-  $("name").hidden = !name;
+  drawName();
   const items = ordered();
   $("none").hidden = items.length > 0;
   list.replaceChildren(...items.map(({ h, v }) => item(h, v?.state)));
@@ -112,7 +127,7 @@ function drawKey() {
 async function connect() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   const next = roomOf(tab?.url);
-  if (next !== room) { editing = null; notice.textContent = ""; $("scanState").textContent = ""; view = null; toc = { headings: [] }; }
+  if (next !== room) { editing = null; notice.textContent = ""; $("scanState").textContent = ""; view = null; pageName = ""; toc = { headings: [] }; }
   tabId = tab?.id;
   room = next;
   if (room) {
@@ -126,6 +141,7 @@ async function connect() {
     if (!answer) setTimeout(() => { if (room === target && !view) notice.textContent = NOT_READY; }, 3000);
   }
   draw();
+  void readName();
 }
 
 function needKey() {
@@ -191,7 +207,7 @@ $<HTMLFormElement>("key").onsubmit = async (e) => {
 
 $("debug").onclick = async () => {
   const info = room ? await ask({ type: "FRAME_DEBUG" }) : undefined;
-  await navigator.clipboard.writeText(JSON.stringify(info ?? { connected: false, room: Boolean(room), auto: toc.auto && { on: toc.auto.on, waiting: toc.auto.waiting } }));
+  await navigator.clipboard.writeText(JSON.stringify({ title: { page: Boolean(pageName), frame: Boolean(view?.name) }, ...(info ?? { connected: false, room: Boolean(room), auto: toc.auto && { on: toc.auto.on, waiting: toc.auto.waiting } }) }));
   $("debug").textContent = "복사했어요";
   setTimeout(() => { $("debug").textContent = "문제 확인용 정보 복사"; }, 2000);
 };
@@ -212,4 +228,5 @@ chrome.tabs.onActivated.addListener(() => void connect());
 chrome.tabs.onUpdated.addListener((id, change) => { if (id === tabId && (change.url || change.status === "complete")) void connect(); });
 
 void chrome.storage.local.get(API_KEY).then((v) => { hasKey = Boolean(v[API_KEY]); drawKey(); });
+setInterval(() => void readName(), 1000);
 void connect();

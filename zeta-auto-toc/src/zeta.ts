@@ -16,9 +16,14 @@ export const findLog = () => document.querySelector<HTMLElement>(LOG);
 /** 지금 쓰이고 있는 답변의 글. 생성 중이 아니면 null */
 export const streamingText = () => document.querySelector<HTMLElement>(STREAMING)?.textContent ?? null;
 
-/** 채팅방 위쪽 제목줄에 적힌 캐릭터(채팅) 이름 */
-export const chatName = () =>
-  document.querySelector<HTMLElement>('[data-testid="chat-header-profile"]')?.innerText.split("\n").map((s) => s.trim()).find(Boolean) ?? "";
+/** 채팅방 위쪽 제목줄에 적힌 채팅 제목. 제목줄은 대화창 안에 있을 때도, 바깥 페이지에 있을 때도 있다 */
+export function chatName(): string {
+  for (const el of document.querySelectorAll<HTMLElement>('[data-testid="chat-header-profile"]')) {
+    const text = (el.innerText || el.textContent || "").split("\n").map((s) => s.trim()).find(Boolean);
+    if (text) return text;
+  }
+  return "";
+}
 
 /** 대화 위를 덮는 제목줄의 아래쪽 끝(화면 기준 px). 없으면 0 */
 export function headerBottom(): number {

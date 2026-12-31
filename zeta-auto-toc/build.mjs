@@ -11,7 +11,7 @@ if (unit) {
   const out = e2e ? `.test-build/ext${port ? `-${port}` : ""}` : "dist";
   await rm(out, { recursive: true, force: true });
   await build({
-    entryPoints: ["src/background.ts", "src/frame.ts", "src/panel.ts"],
+    entryPoints: ["src/background.ts", "src/frame.ts", "src/page.ts", "src/panel.ts"],
     outdir: out, bundle: true, format: "iife", target: "chrome120", charset: "utf8",
     // 테스트에서만 가짜 AI 서버를 부른다. 실제 빌드에서는 빈 값이라 제미나이 공식 주소를 쓴다.
     define: { __API_BASE__: JSON.stringify(e2e ? `http://127.0.0.1:${port ?? 8799}` : "") },

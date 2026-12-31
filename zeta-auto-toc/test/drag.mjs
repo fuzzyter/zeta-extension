@@ -77,6 +77,7 @@ try {
   assert.deepEqual(got, [{ n: 100, color: "rgba(255, 209, 102, 0.45)" }]);
   const mid = await f.evaluate(() => { const r = document.querySelector('[data-id="message-MESSAGE-100-x"]').getBoundingClientRect(); return (r.top + r.bottom) / 2 - innerHeight / 2; });
   assert.ok(Math.abs(mid) < 3, `가운데에서 ${mid}`);
+  assert.deepEqual(await f.evaluate(() => { const l = document.querySelector("#zeta-auto-toc").shadowRoot.querySelector(".mark.now.big .label"); return l && getComputedStyle(l).backgroundColor; }), "rgb(255, 209, 102)");
   pass("표시를 누르면 화면 가운데로 이동하고 중요 목차는 노란색");
   await page.waitForTimeout(1600); await flashes();
 

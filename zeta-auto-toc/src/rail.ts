@@ -33,6 +33,7 @@ button:focus-visible{outline:2px solid #b9a5ff}
  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:0;pointer-events:none;transition:opacity .15s}
 .big .label{font-weight:700;color:#fff}
 .now .label{background:#7257d6;color:#fff}
+.now.big .label{background:#ffd166;color:#2a2110}
 .awake .label,.rail:hover .label{opacity:1;pointer-events:auto}
 @media (prefers-reduced-motion:reduce){.label{transition:none}}
 `;

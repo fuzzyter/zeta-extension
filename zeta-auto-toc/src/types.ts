@@ -42,7 +42,7 @@ export interface HeadingView {
 
 export interface View {
   room: string;
-  /** 채팅방 위쪽에 적힌 캐릭터(채팅) 이름. 못 읽으면 빈 문자열 */
+  /** 대화창 안에 제목줄이 있을 때 거기 적힌 채팅 제목. 없으면 빈 문자열 */
   name: string;
   items: HeadingView[];
   currentId: string | null;
@@ -70,6 +70,8 @@ export type FrameRequest =
   | { type: "FRAME_JUMP"; id: string }
   | { type: "FRAME_SCAN"; turns: number }
   | { type: "FRAME_ANCHOR" }
+  /** 대화창이 아니라 바깥 제타 페이지가 답한다 */
+  | { type: "PAGE_NAME" }
   /** 문제를 찾기 위한 상태. 대화 내용은 담지 않는다 */
   | { type: "FRAME_DEBUG" }
   /** 크롬 우클릭 메뉴에서 "목차 추가"를 골랐다 */
