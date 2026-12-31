@@ -1,0 +1,57 @@
+<!doctype html><meta charset="utf-8">
+<style>body{margin:0;background:#17151d;color:#eee;font:14px/1.6 sans-serif}
+[role=log]{height:100vh;overflow-y:auto;display:flex;flex-direction:column-reverse}
+#box{position:relative;flex:none;width:100%}.row{position:absolute;left:0;right:0;padding:6px 26px 6px 12px;box-sizing:border-box}
+.chat{background:#2c2937;border-radius:12px;padding:8px 12px}.ml-auto{margin-left:auto;width:70%}.ml-auto .chat{background:#5b46b0}header{position:fixed;top:0;left:0;right:0;height:56px;z-index:10;background:#17151dee;display:flex;align-items:center;padding:0 14px}</style>
+<header><button data-testid="chat-header-profile">연습용 대화방</button></header>
+<div role="log" aria-label="Chat messages"><div id="box"></div></div>
+<script>
+// #menu 가 붙으면 제타처럼 크롬 우클릭 메뉴를 막는다
+if (location.hash.includes("menu")) addEventListener("contextmenu", (e) => e.preventDefault());
+// 제타 대화창을 흉내 낸 연습용 화면. 내용은 모두 지어낸 글이다.
+const log = document.querySelector("[role=log]"), box = document.getElementById("box");
+let all = [], from = 0, sizes = new Map(), busy = false, replies = 0;
+const loaded = () => all.slice(from);
+const size = (m) => sizes.get(m.id) ?? 120; // 그려 보기 전에는 높이를 어림잡는다
+function render() {
+  const list = loaded(), total = list.reduce((a, m) => a + size(m), 0);
+  box.style.height = total + "px";
+  const top = log.scrollHeight - log.clientHeight + log.scrollTop, keep = new Set();
+  let y = 0;
+  list.forEach((m, i) => {
+    const h = size(m);
+    if (y + h > top - 300 && y < top + log.clientHeight + 300) {
+      keep.add(m.id);
+      let el = [...box.children].find((e) => e.dataset.id === m.id);
+      if (!el) { el = document.createElement("div"); el.className = "row"; el.dataset.id = m.id; box.append(el); }
+      el.dataset.index = i; el.dataset.key = m.key ?? m.id;
+      const html = m.role === "guide" ? "<p>안내</p>" : m.role === "me" ? `<div class="ml-auto"><span class="caption1">나</span><div class="chat">${m.text}</div></div>`
+        : `<div ${m.streaming ? 'data-streaming-reply="true"' : ""}><span class="caption1">서윤</span><div class="chat"><p>${m.text}</p></div></div>`;
+      if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
+      el.style.transform = `translate3d(0,${y}px,0)`;
+    }
+    y += h;
+  });
+  for (const el of [...box.children]) if (!keep.has(el.dataset.id)) el.remove();
+  let changed = false;
+  for (const el of box.children) { const h = el.offsetHeight; if (sizes.get(el.dataset.id) !== h) { sizes.set(el.dataset.id, h); changed = true; } }
+  if (changed) render();
+}
+log.addEventListener("scroll", () => {
+  render();
+  if (!busy && from > 0 && log.scrollHeight - log.clientHeight + log.scrollTop < 50) {
+    busy = true;
+    setTimeout(() => { from = Math.max(0, from - 40); busy = false; render(); }, 200);
+  }
+});
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+window.turn = async (mine, reply) => {
+  const n = all.length, me = { id: `message-MESSAGE-${n}-x`, key: "pending-user-message", role: "me", text: mine };
+  all.push(me); render(); log.scrollTop = 0;
+  const bot = { id: `message-MESSAGE-${n + 1}-x`, key: `local-reply-${++replies}`, role: "bot", text: reply.slice(0, 5), streaming: true };
+  all.push(bot); render(); await sleep(150);
+  delete me.key; bot.text = reply; delete bot.streaming; render(); log.scrollTop = 0;
+  await fetch("/api/save", { method: "POST", body: JSON.stringify([me, bot].map(({ key, ...m }) => m)) });
+};
+fetch("/api/state").then((r) => r.json()).then((s) => { all = s; from = Math.max(0, all.length - 40); render(); log.scrollTop = 0; });
+</script>

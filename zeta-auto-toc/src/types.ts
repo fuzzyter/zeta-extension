@@ -1,0 +1,74 @@
+/** 목차 하나. key 는 붙어 있는 메시지, level 1 = 중요, 2 = 기본. */
+export interface Heading {
+  id: string;
+  key: string;
+  title: string;
+  level: 1 | 2;
+  source: "ai" | "me";
+  createdAt: number;
+  /** AI가 만든 경우, 어느 "켜짐" 구간에서 나왔는지 */
+  period?: number;
+}
+
+export interface Auto {
+  on: boolean;
+  /** 켤 때마다 바뀌는 번호(켠 시각). 끄고 다시 켜면 이전 구간과 섞이지 않는다. */
+  period: number;
+  /** 여기까지는 이미 처리했거나, 켜기 전이라 읽지 않는 메시지 */
+  tail: string;
+  /** 마지막 확인 뒤로 쌓인 턴 수 */
+  waiting: number;
+}
+
+export interface Toc {
+  headings: Heading[];
+  auto?: Auto;
+  status?: { kind: "ok" | "busy" | "error"; text: string };
+}
+
+export interface Line {
+  key: string;
+  role: "me" | "bot";
+  text: string;
+}
+
+/** 화면 쪽이 패널에 알려 주는 목차별 현재 상태 */
+export interface HeadingView {
+  id: string;
+  /** 대화 안 순서. 음수 = 아직 불러오지 않은 더 옛날 대화, null = 아직 모름 */
+  index: number | null;
+  state: "loaded" | "unloaded" | "missing";
+}
+
+export interface View {
+  room: string;
+  items: HeadingView[];
+  currentId: string | null;
+}
+
+export type Request =
+  | { type: "GET_ROOM" }
+  | { type: "OPEN_PANEL" }
+  | { type: "START_AUTO"; room: string; tail: string }
+  | { type: "STOP_AUTO"; room: string }
+  | { type: "REBASE"; room: string; from: string; tail: string }
+  | { type: "APPEND"; room: string; from: string; tail: string; lines: Line[] }
+  | { type: "RETEXT"; room: string; line: Line }
+  | { type: "PUT_HEADING"; room: string; heading: Heading }
+  | { type: "DELETE_HEADING"; room: string; id: string }
+  | { type: "SAVE_KEY"; apiKey: string }
+  | { type: "VIEW"; view: View };
+
+/** 패널 → 대화창 */
+export type FrameRequest =
+  | { type: "FRAME_VIEW" }
+  | { type: "FRAME_START_AUTO" }
+  | { type: "FRAME_JUMP"; id: string }
+  | { type: "FRAME_ANCHOR" }
+  /** 크롬 우클릭 메뉴에서 "목차 추가"를 골랐다 */
+  | { type: "FRAME_ADD_HERE" };
+
+export const tocKey = (room: string) => `toc:${room}`;
+export const chainKey = (room: string) => `chain:${room}`;
+export const bufKey = (room: string) => `buf:${room}`;
+export const roomOf = (url?: string) => /^https:\/\/zeta-ai\.io\/.*?rooms\/([\w-]+)/.exec(url ?? "")?.[1] ?? null;

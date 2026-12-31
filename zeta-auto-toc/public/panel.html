@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<title>제타 자동 목차</title>
+<link rel="stylesheet" href="panel.css">
+<body>
+<p id="empty">제타 대화방을 열면 목차가 여기에 나타나요.</p>
+<main id="main" hidden>
+  <section class="auto">
+    <label class="switch"><span><b>자동 목차</b><small id="hint"></small></span><input id="auto" type="checkbox" role="switch"></label>
+    <p id="status" role="status"></p>
+  </section>
+  <ol id="list"></ol>
+  <p id="none">아직 목차가 없어요. 자동 목차를 켜거나 직접 추가해 보세요.</p>
+  <form id="add"><input id="title" maxlength="30" placeholder="지금 보는 대화에 목차 추가" aria-label="새 목차 제목" required><button>추가</button></form>
+  <p id="notice" role="alert"></p>
+</main>
+<details id="settings">
+  <summary>AI 설정</summary>
+  <p>자동 목차를 켜면, <b>켠 뒤에 나눈 대화</b>만 약 10턴마다 Anthropic의 AI(Claude Haiku 5.5)로 보내요. 켜기 전 대화는 보내지 않아요. 사용 요금은 내 API 계정에 청구돼요.</p>
+  <form id="key"><input id="apiKey" type="password" autocomplete="off" placeholder="Anthropic API 키" aria-label="Anthropic API 키"><button>저장</button></form>
+  <p id="keyState" role="status"></p>
+</details>
+<script src="panel.js"></script>
+</body>
+</html>
